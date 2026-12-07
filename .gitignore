@@ -1,0 +1,16 @@
+# Secrets — API keys belong in the browser's localStorage, never in the repo
+.env
+.env.*
+*.key
+config.local.js
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Dependencies / build output (none needed today; keep the repo clean anyway)
+node_modules/
+dist/

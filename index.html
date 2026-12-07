@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TailScope — Autonomous Long-Tail Research Agent for Solana</title>
+<meta name="description" content="An autonomous AI research agent that scans Solana long-tail tokens with CoinGecko data, scores momentum/liquidity/volatility/risk, and paper-trades its own watchlist. No real trading, ever.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='13' cy='13' r='9' fill='none' stroke='%2314F195' stroke-width='3'/%3E%3Cline x1='20' y1='20' x2='28' y2='28' stroke='%239945FF' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="13" cy="13" r="9" fill="none" stroke="#14F195" stroke-width="3"/>
+      <circle cx="13" cy="13" r="3.2" fill="#14F195"/>
+      <line x1="20" y1="20" x2="28" y2="28" stroke="#9945FF" stroke-width="4" stroke-linecap="round"/>
+    </svg>
+    <div>
+      <h1>TailScope</h1>
+      <p>Autonomous long-tail research agent · Solana ecosystem</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="modeBadge" class="badge badge-mock" title="Data source">● DEMO DATA</span>
+    <span id="clock" class="clock" title="Local time"></span>
+    <button id="settingsBtn" class="btn btn-ghost" type="button">⚙ API key</button>
+    <button id="scanBtn" class="btn btn-primary" type="button">▶ Run scan</button>
+  </div>
+</header>
+
+<section class="agentbar" aria-label="Agent status">
+  <div class="agent-id">
+    <span class="pulse" id="agentPulse"></span>
+    <strong>Agent</strong> <span id="agentState">initializing…</span>
+  </div>
+  <div class="agent-stats">
+    <span>Scan cycle <strong id="statCycle">0</strong></span>
+    <span>Tokens scanned <strong id="statScanned">0</strong></span>
+    <span>Anomalies <strong id="statAnomalies">0</strong></span>
+    <span>Data source <strong id="statSource">—</strong></span>
+    <label class="autoscan"><input type="checkbox" id="autoScan" checked> Auto-scan every 60s</label>
+  </div>
+</section>
+
+<main class="grid">
+
+  <!-- KPI row -->
+  <section class="kpis" aria-label="Key metrics">
+    <div class="kpi"><span class="kpi-label">Universe</span><span class="kpi-value" id="kpiUniverse">—</span><span class="kpi-sub">Solana-ecosystem tokens tracked</span></div>
+    <div class="kpi"><span class="kpi-label">Median momentum</span><span class="kpi-value" id="kpiMomentum">—</span><span class="kpi-sub">0–100, universe-wide</span></div>
+    <div class="kpi"><span class="kpi-label">Active alerts</span><span class="kpi-value" id="kpiAlerts">—</span><span class="kpi-sub">anomalies this cycle</span></div>
+    <div class="kpi"><span class="kpi-label">Paper portfolio</span><span class="kpi-value" id="kpiPaper">—</span><span class="kpi-sub" id="kpiPaperSub">virtual $10,000 start</span></div>
+  </section>
+
+  <!-- Watchlist -->
+  <section class="panel panel-watchlist">
+    <div class="panel-head">
+      <h2>Ranked watchlist</h2>
+      <div class="filters" role="tablist" aria-label="Watchlist filter">
+        <button class="chip chip-active" data-filter="all" type="button">All</button>
+        <button class="chip" data-filter="trending" type="button">🔥 Trending</button>
+        <button class="chip" data-filter="new" type="button">✦ New / small-cap</button>
+        <button class="chip" data-filter="anomaly" type="button">⚠ Anomalies</button>
+        <button class="chip" data-filter="safe" type="button">🛡 Lower risk</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="watch-table" id="watchTable">
+        <thead>
+          <tr>
+            <th>#</th><th>Token</th><th>Price</th><th>24h</th><th>7d</th>
+            <th>Market cap</th><th>Vol / MCap</th><th>7d trend</th>
+            <th title="Composite of momentum, liquidity, volatility quality and inverse risk">Alpha score</th>
+          </tr>
+        </thead>
+        <tbody id="watchBody"></tbody>
+      </table>
+    </div>
+    <p class="panel-foot">Alpha = 0.40·Momentum + 0.25·Liquidity + 0.15·Volatility quality + 0.20·(100 − Risk). Click a row for the agent's evidence brief.</p>
+  </section>
+
+  <!-- Detail -->
+  <section class="panel panel-detail" id="detailPanel">
+    <div class="panel-head">
+      <h2 id="detailTitle">Token brief</h2>
+      <span id="detailBadges"></span>
+    </div>
+    <div class="detail-price">
+      <span id="detailPrice" class="big-price">—</span>
+      <span id="detailChange"></span>
+    </div>
+    <canvas id="detailChart" width="720" height="240" aria-label="7 day price chart"></canvas>
+    <div class="score-bars" id="scoreBars"></div>
+    <h3>Agent evidence brief</h3>
+    <div id="detailBrief" class="brief">Run a scan, then pick a token.</div>
+    <h3>Risk flags</h3>
+    <ul id="detailRisks" class="risk-list"></ul>
+    <div class="detail-actions">
+      <button id="paperBuyBtn" class="btn btn-primary" type="button">Paper-buy $500</button>
+      <button id="paperSellBtn" class="btn btn-ghost" type="button">Paper-sell position</button>
+    </div>
+  </section>
+
+  <!-- Agent log -->
+  <section class="panel panel-log">
+    <div class="panel-head"><h2>Agent activity log</h2><span class="hint">autonomous reasoning, step by step</span></div>
+    <ol id="agentLog" class="agent-log" aria-live="polite"></ol>
+  </section>
+
+  <!-- Alerts -->
+  <section class="panel panel-alerts">
+    <div class="panel-head"><h2>Anomaly alerts</h2><span class="hint" id="alertsHint">—</span></div>
+    <ul id="alertsList" class="alerts-list"></ul>
+  </section>
+
+  <!-- Paper trading -->
+  <section class="panel panel-paper">
+    <div class="panel-head">
+      <h2>Paper-trading portfolio</h2>
+      <div>
+        <button id="rebalanceBtn" class="btn btn-ghost" type="button">⟳ Agent rebalance</button>
+        <button id="resetPaperBtn" class="btn btn-ghost" type="button">Reset</button>
+      </div>
+    </div>
+    <p class="hint">The agent allocates a virtual $10,000 across its highest-alpha, risk-capped picks (max 20% per token). <strong>Simulation only — no orders, no signing, no real funds.</strong></p>
+    <div class="paper-layout">
+      <div>
+        <canvas id="equityChart" width="560" height="200" aria-label="Paper portfolio equity curve"></canvas>
+        <div class="paper-summary" id="paperSummary"></div>
+      </div>
+      <div class="table-wrap">
+        <table class="paper-table">
+          <thead><tr><th>Position</th><th>Weight</th><th>Entry</th><th>Now</th><th>P&amp;L</th></tr></thead>
+          <tbody id="paperBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Solana wallet (read-only) -->
+  <section class="panel panel-wallet">
+    <div class="panel-head"><h2>Solana wallet — read-only view</h2><span class="hint">public address only · never asks for keys or signatures</span></div>
+    <form id="walletForm" class="wallet-form">
+      <input id="walletInput" type="text" inputmode="text" autocomplete="off" spellcheck="false"
+             placeholder="Paste a Solana public address (base58, 32–44 chars)…" aria-label="Solana public address">
+      <button class="btn btn-primary" type="submit">Inspect</button>
+      <button class="btn btn-ghost" id="walletDemoBtn" type="button">Use demo wallet</button>
+    </form>
+    <div id="walletResult" class="wallet-result">Holdings are matched against the watchlist so the agent can flag concentration and risk in what you already own.</div>
+  </section>
+
+  <!-- Methodology -->
+  <section class="panel panel-method">
+    <div class="panel-head"><h2>How the agent scores</h2></div>
+    <div class="method-grid">
+      <div><h3>Momentum (40%)</h3><p>Blends 24h and 7d price change with the slope of the 7-day series, squashed to 0–100 so one vertical candle can't dominate the ranking.</p></div>
+      <div><h3>Liquidity (25%)</h3><p>24h volume relative to market cap plus absolute volume. Long-tail tokens you can't exit are traps, not opportunities.</p></div>
+      <div><h3>Volatility quality (15%)</h3><p>Rewards tradable movement, penalises both dead-flat and disorderly series (return standard deviation outside a healthy band).</p></div>
+      <div><h3>Risk (20%, inverted)</h3><p>Small market cap, thin liquidity, extreme volatility and parabolic 7d runs raise risk. High-risk tokens are flagged, capped, or excluded from paper allocation.</p></div>
+    </div>
+    <p class="hint">Data: CoinGecko API (<code>/coins/markets?category=solana-ecosystem</code>, <code>/search/trending</code>, <code>/coins/{id}/market_chart</code>). Solana: read-only JSON-RPC (<code>getBalance</code>, <code>getTokenAccountsByOwner</code>) against a public endpoint — no wallet connection, no signing.</p>
+  </section>
+</main>
+
+<footer>
+  <p>TailScope is a research demo built for the CoinGecko Long Tail Hackathon (AI Agents track). Not financial advice. Demo mode uses simulated prices; live mode reads CoinGecko market data. It never trades real assets.</p>
+  <p>Market data provided by <a href="https://www.coingecko.com" target="_blank" rel="noopener">CoinGecko</a>.</p>
+</footer>
+
+<!-- Settings dialog -->
+<div id="settingsModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+  <div class="modal-card">
+    <h2 id="settingsTitle">CoinGecko API settings</h2>
+    <p>Optional. Without a key, TailScope tries CoinGecko's public endpoints and falls back to clearly-labelled simulated data if rate-limited. With a key (Demo or Analyst/Pro plan), it uses your quota. The key is stored only in this browser's localStorage and sent only to CoinGecko.</p>
+    <label>API key <input id="apiKeyInput" type="password" autocomplete="off" placeholder="CG-…"></label>
+    <label>Plan
+      <select id="apiPlanSelect">
+        <option value="demo">Demo (api.coingecko.com)</option>
+        <option value="pro">Analyst / Pro (pro-api.coingecko.com)</option>
+      </select>
+    </label>
+    <label class="check"><input type="checkbox" id="forceDemoCheck"> Force demo data (offline-safe, for presentations)</label>
+    <div class="modal-actions">
+      <button id="settingsSave" class="btn btn-primary" type="button">Save &amp; rescan</button>
+      <button id="settingsClear" class="btn btn-ghost" type="button">Clear key</button>
+      <button id="settingsClose" class="btn btn-ghost" type="button">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/mock-data.js"></script>
+<script src="js/api.js"></script>
+<script src="js/agent.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
